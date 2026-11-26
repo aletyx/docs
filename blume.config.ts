@@ -34,6 +34,9 @@ export default defineConfig({
     ],
   },
   description: "Documentation powered by Blume.",
+  // External links (https://...) open in a new tab, with an arrow and a screen-reader hint. Links between docs
+  // pages stay in the tab: lib/notion-links.ts makes them /docs/<slug> before Markdown renders.
+  markdown: { externalLinks: true },
   navigation: {
     // Collapsible groups, so nested folders (e.g. Core Concepts > Process Automation > BPMN Basics) show their hierarchy.
     sidebar: { display: "group" },
@@ -68,6 +71,8 @@ export default defineConfig({
     { from: "/08-tooling/java-setup", to: "/enterprise-builds/02-tooling/java-setup" },
     { from: "/08-tooling/maven", to: "/enterprise-builds/02-tooling/maven" },
     { from: "/08-tooling/vscode", to: "/enterprise-builds/02-tooling/vscode" },
+    // Quarantined 2026-11-26: the Playground tour duplicated the Quickstart.
+    { from: "/playground-tour", to: "/quickstart" },
   ],
   frontmatter: {
     // Migrated pages record the pre-migration original they were checked against.
