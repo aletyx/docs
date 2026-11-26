@@ -21,7 +21,9 @@
 ## Review queue
 
 - Four internal Documentation Database columns track the page review: `Review #` (position in the queue, most impact and most problems first), `Review reason`, `Reviewed on` and `Reviewed by`. Blume publishes only Name, Description, Status, Order and Slug, so these never reach the site; keep it that way (don't map them in `blume.config.ts` or `lib/`).
-- Work the queue by sorting on `Review #` and taking the lowest page with no `Reviewed on`. When done, set `Reviewed on` and `Reviewed by`, set the Flag to match the outcome, and add a page comment summarizing what changed and what is still open.
+- Work the queue by sorting on `Review #` and taking the lowest page with no `Reviewed on`. When the review starts, set `Reviewed by` to the reviewer. Only when the review is done, set `Reviewed on` and set the Flag to match the outcome, and add a page comment summarizing what changed and what is still open.
+- Whenever asked to review or copy-edit a page, check every link on it, in Notion and on the rendered site: docs links must load (and not point to a Draft from a Published page), external links must reach a live page, and external links must open in a new tab (`markdown.externalLinks` in `blume.config.ts`).
+- Every review response gives two links to the page: the served page (`http://127.0.0.1:4321/docs/<slug>` in `blume dev`) and the Notion page.
 - A page moved to Quarantine during review leaves the queue: clear its `Review #`.
 - Ranking, used for new pages too: (1) Published Red, ordered by reader impact (entry pages, then pages whose steps fail or conflict); (2) Draft pages that live pages link to, since those links 404 until the target is published or the link is removed; (3) Published Review, with Platform pages in navigation order first; (4) Platform drafts; (5) Red drafts; (6) Review drafts; (7) Published Green, as a spot-check; (8) Green drafts; (9) the legacy `dc/` section. Inside a group, pages whose review notes report errors readers hit (failing commands, code that does not compile, conflicts between pages) come first, then Get started, Platform, Playground and Enterprise Builds, then the most linked pages. Notes written before a page's latest "Resolved" comment don't count.
 
@@ -53,6 +55,7 @@
 
 ## Writing style
 
+- Follow [MESSAGING.md](MESSAGING.md) for what Aletyx is, its claims, product names and vocabulary. It mirrors aletyx.ai: when the site changes, update the file first, then the pages.
 - No em dashes. Use commas, colons, parentheses, or separate sentences.
 - Never write "deterministic". Say "predictable", or "the same inputs always produce the same result".
 - Never publish staging or test addresses (e.g. `cosmos.aletyx.services`). Published product endpoints (Maven repos, container registries) are fine.
