@@ -11,7 +11,7 @@ import type { ContentSource } from "blume/sources/types.ts";
 //   are dropped: they name blocks, not headings.
 // - An absolute https://aletyx.ai/docs/... link becomes root-relative /docs/..., so a click in
 //   `blume dev` stays on the dev server and production is unchanged.
-// - A Published page that links to a Draft page gets a warning: that link 404s in production.
+// - A Published page that links to a Draft page, in either form, gets a warning: that link 404s in production.
 //   A link to a Notion page outside the Docs database is left as is, with a warning.
 
 const CACHE = ".blume/cache/notion-links.json";
@@ -98,6 +98,9 @@ const rewrite = (text: string, targets: Targets, where: string, published: boole
       return `](${pathOf(target.slug)}${title})`;
     }
     if (url === SITE || url.startsWith(`${SITE}/`) || url.startsWith(`${SITE}#`)) {
+      const slug = url.slice(SITE.length).replace(/[?#].*$/, "").replace(/^\/|\/$/g, "");
+      const target = Object.values(targets).find((t) => t.slug === slug || t.slug === (slug ? `${slug}/index` : "index"));
+      if (published && target?.draft) warn(`[notion-links] ${where} is Published but links to Draft ${target.slug} (404 in production)`);
       return `](/docs${url.slice(SITE.length)}${title})`;
     }
     return match;
