@@ -9,6 +9,16 @@ name: Deploy docs to stage
 # Draft pages and this repository is public.
 
 on:
+  # TEMPORARY (#2152 Phase 2): `workflow_dispatch` only reaches a workflow that
+  # GitHub has registered, which needs the file on the default branch or one
+  # run from another event. This push trigger, limited to this branch and these
+  # paths, runs the first stage deploy and registers the workflow. It is removed
+  # once `gh workflow run deploy-stage.yml --ref 2152/docs-stage-deploy` works.
+  push:
+    branches: [2152/docs-stage-deploy]
+    paths:
+      - .github/workflows/deploy-stage.yml
+      - cloudflare/workers/docs-stage/**
   workflow_dispatch:
     inputs:
       preview:
