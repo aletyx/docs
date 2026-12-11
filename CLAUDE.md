@@ -25,12 +25,36 @@
 - Whenever asked to review or copy-edit a page, check every link on it, in Notion and on the rendered site: docs links must load (and not point to a Draft from a Published page), external links must reach a live page, and external links must open in a new tab (`markdown.externalLinks` in `blume.config.ts`).
 - Every review response gives two links to the page: the served page (`http://127.0.0.1:4321/docs/<slug>` in `blume dev`) and the Notion page.
 - A page moved to Quarantine during review leaves the queue: clear its `Review #`.
-- Ranking, used for new pages too: (1) Published Red, ordered by reader impact (entry pages, then pages whose steps fail or conflict); (2) Draft pages that live pages link to, since those links 404 until the target is published or the link is removed; (3) Published Review, with Platform pages in navigation order first; (4) Platform drafts; (5) Red drafts; (6) Review drafts; (7) Published Green, as a spot-check; (8) Green drafts; (9) the legacy `dc/` section. Inside a group, pages whose review notes report errors readers hit (failing commands, code that does not compile, conflicts between pages) come first, then Get started, Platform, Playground and Enterprise Builds, then the most linked pages. Notes written before a page's latest "Resolved" comment don't count.
+- Ranking, used for new pages too: pages that are more broken, more relevant and have more inbound links come first. Priority is broken × relevance × inbound links:
+  - Broken: the Flag (Red 4, Review 2, Green 0.5) plus each open item, checked against the current page text: errors readers hit (failing or outdated commands, code that does not compile, wrong results, conflicts between pages, missing content) 3, questions for engineering or product 2, the user's decisions 1.5, gaps 1, polish 0.3. Open items add at most 15. Notes written before a page's latest "Resolved" comment don't count. A Draft page that live pages link to counts as Published, with one error per linking page, since those links 404.
+  - Relevance: Get started 1.0, Platform 0.9, Playground 0.8, Enterprise Builds 0.6, the legacy `dc/` section 0.15. Drafts count half, section index pages ×1.2.
+  - Inbound links: 1 + log2(1 + live pages linking to it + a quarter of the Draft pages linking to it).
+  - Reviewed pages go to the end of the queue.
+
+## Full site review
+
+A full review checks every page reachable from `http://127.0.0.1:4321/docs` (no trailing slash: `/docs/` 404s in `blume dev`). The procedure, the reviewer rules and the result format are in [REVIEW.md](REVIEW.md): read it before starting and follow its pipeline instead of rebuilding it.
+
+- Before the first page, read the company site (https://aletyx.ai/) and compare it with [MESSAGING.md](MESSAGING.md). If the site changed, update MESSAGING.md first. `scripts/review-site.py` prints what changed since the last copy.
+- For every page, check:
+  - Links: all up and valid (the link rules under Review queue).
+  - Messaging: the text matches the current messaging, tone and value proposition.
+  - Screenshots: each one shows the current product. Compare with, and retake from, `dc-saas-stage.aletyx.services/#/` for the Platform and https://playground.aletyx.ai/ for the Playground. The staging address is for capture only: never write it in a page.
+  - Text: correct, relevant and well written: clear, objective and up to date, as REVIEW.md defines it ("The standard: ready to publish").
+- Fix what can be fixed. For what can't, set the page's Flag in Notion, comment the reasons, and move the page to Quarantine if it is outdated.
+- The mechanical work is scripted. Each script explains itself with `--help` and writes only to `.blume/review/` (git-ignored):
+  - `scripts/review-site.py`: today's copy of the company site, and what changed since the last one.
+  - `scripts/review-inventory.py`: every page with its Notion properties and content counts.
+  - `scripts/review-links.py`: every link, image and link rule on every page, against the dev server.
+  - `scripts/review-notion.py`: `dump` the pages as Notion Markdown; `check`, `compose` and `apply` change sets (edits, images, properties, comments) through the Notion API with `NOTION_TOKEN`, so bulk edits need no connector session.
+  - `scripts/review-lint.py`: the places a machine can point at on every page (filler, praise, figures with no source, wording that ages, heading and render problems), and the totals before and after a review.
+  - `scripts/review-brief.py`: one brief per page, the similar pages, and the arguments for the saved workflow `.claude/workflows/site-review.js` (a reviewer and a second reviewer per batch, then a browser pass).
+  - `scripts/review-queue.py`: ranks the pages by the formula under "Review queue" and writes `Review #` and `Review reason`.
 
 ## Quarantine (outdated pages)
 
 - Outdated pages move to the hidden Quarantine section instead of being trashed: set Section to `Quarantine`, Status to `Draft`, Flag to `⚑ Red`, and change the Slug to `quarantine/<old-slug>`. Keep the Order.
-- Quarantined pages show only in `blume dev`, under the "Quarantine" tab (added only in dev) at `/docs/quarantine`. Every other build (production, and `--preview` builds that keep Drafts) drops them at the source (`lib/dev-only-sections.ts`), so no Published page may link to a quarantined page.
+- Quarantined pages are served only in `blume dev`, at `/docs/quarantine` (the section index) and `/docs/quarantine/<old-slug>`. The section is not in the menu: its tab is hidden (`theme.css`), so open it by URL. Every other build (production, and `--preview` builds that keep Drafts) drops them at the source (`lib/dev-only-sections.ts`), so no Published page may link to a quarantined page.
 - Add a top callout saying why the page was quarantined, what would bring it back, and who decides. Record the move as a page comment and as a dated Changelog entry on the migration tracker.
 - If the page was Published, ship a 301 in `blume.config.ts` (`redirects`) from its old slug to the page that replaces it, or to its section index when nothing does.
 - A quarantined page leaves by being rewritten (move it back to its product folder, with a redirect from the quarantine slug) or by being trashed after the user decides, with the decision recorded as a page comment first.
@@ -44,7 +68,8 @@
 ## Blume rendering (Notion source)
 
 - Tables and heading_4 blocks are dropped: use lists and heading_1 to heading_3.
-- Link to another docs page with a Notion page link (paste the page's Notion link, or @-mention it): it opens the page inside Notion, and the build turns it into `/docs/<slug>` (`lib/notion-links.ts`). Only a link to a section keeps the absolute form `https://aletyx.ai/docs/<slug>#anchor`, without a trailing `/index` (Blume serves `x/index` at `/docs/x`); the build makes it root-relative. Relative links typed by hand break.
+- Link to another docs page with a Notion page link (paste the page's Notion link, or @-mention it): it opens the page inside Notion, and the build turns it into `/docs/<slug>` (`lib/notion-links.ts`). Link to a section with the heading's block link (in Notion, "Copy link to block" on the heading, or `https://www.notion.so/<page id>#<block id>`): it opens that page in Notion, and the build turns it into `/docs/<slug>#<anchor>`. Don't use `https://aletyx.ai/docs/...` links: inside Notion they open the old site. Relative links typed by hand break.
+- Images live in Notion (upload them). An image linked from another site breaks when that site changes; the build downloads it at build time.
 - Published pages must not link to Draft pages: those links 404 in production. The build warns about each one (`[notion-links]` in the log).
 - Callouts render without their type; MDX typed as text shows literally.
 
@@ -63,7 +88,9 @@
 ## Repo changes
 
 - Run `scripts/links-check.sh` before committing content or nav changes.
-- Every page move or rename ships with a 301 redirect in `blume.config.ts` (`redirects`).
+- Every page move or rename ships with a 301 redirect in `blume.config.ts` (`redirects`). If an existing redirect points at the old slug, point it at the new one: no chains.
+- After changing redirects or slugs, run `scripts/launch-check.py` on a production build: every address of the old Mintlify site (`scripts/launch-urls.txt`) must still reach a page.
+- A redirect with `status: 302` is waiting for a Draft page (its path is in the line's comment). When that page is published, point the line at it and remove `status`.
 - Tickets live in `aletyx/aletyx-content-issues` (`gh issue <cmd> --repo aletyx/aletyx-content-issues`), never this repo. Rank by priority label, business relevance, then nav order. After picking a ticket, stop and wait for instructions. Comment on it summarizing the change before pushing.
 - After submitting a PR, wait for Greptile's review and fix each reasonable comment on the PR branch.
 
