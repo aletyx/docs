@@ -28,7 +28,14 @@ jobs:
         env:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
+          NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
         run: scripts/build-site.sh ${{ inputs.preview && '--preview' || '' }}
+
+      # Every address of the old Mintlify site must still reach a page (OPERATIONS.md, "Old addresses").
+      # Production builds only: a preview build is never deployed.
+      - name: Check old addresses
+        if: ${{ !inputs.preview }}
+        run: python3 scripts/launch-check.py dist
 
       - uses: actions/upload-artifact@v4
         with:
