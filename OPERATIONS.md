@@ -51,7 +51,8 @@ The routing matches the previous Mintlify site. To switch over, keep the existin
 
 The host must:
 
-- Serve `x/index.html` for `/docs/x` and `/docs/x/` (directory indexes).
+- Serve `x/index.html` at `/docs/x` directly (status 200, no redirect), and redirect `/docs/x/` to `/docs/x`. Every link, canonical tag and sitemap entry uses the form without the trailing slash, as the Mintlify site did. A host that serves pages at `/docs/x/` instead puts a temporary redirect in front of every page and a second hop behind every 301.
+  - Cloudflare Workers static assets: set `html_handling = "drop-trailing-slash"` under `[assets]` in `wrangler.toml`. The default, `auto-trailing-slash`, answers `/docs/x` with a 307 to `/docs/x/`, and an old address requested with a trailing slash gets a meta-refresh page instead of its 301.
 - Serve `404.html` with status 404 for unknown paths.
 - Apply the redirects (301s for moved pages) and headers that the build generates. They come in two formats; use the one your host reads:
   - `_redirects` and `_headers`: Cloudflare Pages, Cloudflare Workers static assets, Netlify.
@@ -66,9 +67,28 @@ The host must:
 
 The workflow reads `NOTION_TOKEN`, `NOTION_DB_ID` and `NOTION_VARS_DB_ID` from repository secrets.
 
+## Old addresses
+
+Every address of the Mintlify site changed with the move to Blume. `redirects` in `blume.config.ts` sends each old address to its new page, and `scripts/launch-urls.txt` lists the addresses that must keep working: the 246 URLs of the Mintlify sitemap and 83 more that Search Console, backlinks or Mintlify's own redirects know.
+
+`scripts/launch-check.py` fails (exit 1) if any of them ends in a 404, a redirect to a missing page, or a chain of redirects:
+
+```sh
+scripts/launch-check.py                     # the build in dist/, no network
+scripts/launch-check.py https://aletyx.ai   # the deployed site
+```
+
+- Run it on the build before every deploy (the **Build docs** workflow does), and on the site right after the switch from Mintlify. Treat a failure like a failed build: keep the previous version live.
+- Against a host it also fails when a page answers with a redirect that only adds or removes the trailing slash (see [Output](#output)).
+- For a host behind Cloudflare Access, pass a service token: `--header 'CF-Access-Client-Id: ...' --header 'CF-Access-Client-Secret: ...'`.
+- Redirects with `status: 302` in `blume.config.ts` are temporary: the page that replaces the old one is still a Draft in Notion. When the page is published, point the line at it and remove `status`.
+
 ## Verify a deploy
 
 - `https://aletyx.ai/docs` loads with styles (CSS comes from `/docs/_astro/`).
 - `https://aletyx.ai/docs/llms.txt` and `https://aletyx.ai/docs/sitemap.xml` return 200.
-- A moved page redirects: `https://aletyx.ai/docs/08-tooling/maven` returns 301 to `/docs/enterprise-builds/02-tooling/maven`.
+- `https://aletyx.ai/docs/quickstart` returns 200 directly, with no redirect to `/docs/quickstart/`.
+- `scripts/launch-check.py https://aletyx.ai` passes: every old address reaches a page, for example `https://aletyx.ai/docs/drools/engine` returns 301 to `/docs/enterprise-builds/03-drools/rule-engine`.
 - An unknown path such as `https://aletyx.ai/docs/does-not-exist` returns 404 with the docs 404 page.
+
+After the switch from Mintlify, resubmit `https://aletyx.ai/docs/sitemap.xml` in Google Search Console, and watch its Page indexing report for new 404s for four weeks.
