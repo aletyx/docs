@@ -1,0 +1,98 @@
+name: Deploy docs to stage
+
+# Stage only (#2152, Phase 2). Builds the Blume site and uploads it to the
+# Worker `aletyx-docs-stage` (cloudflare/workers/docs-stage/wrangler.toml).
+# No route, no DNS and no production worker is touched by this workflow.
+# The deploy token has Workers Scripts: Edit on the whole account, so the
+# target config is checked (name, no routes, no workers.dev) and dry-run
+# before anything is sent. No artifact is uploaded: a preview build contains
+# Draft pages and this repository is public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: "Include Draft pages (blume build --preview). Stage sits behind Cloudflare Access."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs-stage
+  cancel-in-progress: false
+
+env:
+  STAGE_CONFIG: cloudflare/workers/docs-stage/wrangler.toml
+  STAGE_WORKER: aletyx-docs-stage
+  WRANGLER_VERSION: "4.170.0"
+
+jobs:
+  deploy-stage:
+    runs-on: ubuntu-latest
+    environment:
+      name: docs-stage
+      url: https://docs-stage.aletyx.ai/docs/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build site
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
+          NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          if [ "$PREVIEW" = "true" ]; then
+            scripts/build-site.sh --preview
+          else
+            scripts/build-site.sh
+          fi
+
+      - name: Check build output
+        run: |
+          test -f dist/index.html
+          test -f dist/404.html
+          test -f dist/_headers
+          test -f dist/_redirects
+          test -d dist/.well-known
+          echo "dist: $(find dist -type f | wc -l) files"
+
+      - name: Guard the target worker config
+        run: |
+          grep -Eq "^name *= *\"$STAGE_WORKER\"\$" "$STAGE_CONFIG" \
+            || { echo "::error::$STAGE_CONFIG does not name $STAGE_WORKER"; exit 1; }
+          if grep -Eq '^\[\[routes\]\]|^routes? *=' "$STAGE_CONFIG"; then
+            echo "::error::$STAGE_CONFIG declares routes; stage routing is managed by hand"; exit 1
+          fi
+          grep -Eq '^workers_dev *= *false' "$STAGE_CONFIG" \
+            || { echo "::error::$STAGE_CONFIG must set workers_dev = false"; exit 1; }
+
+      - name: Wrangler dry run
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: deploy --config ${{ env.STAGE_CONFIG }} --dry-run
+
+      - name: Deploy to stage
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: deploy --config ${{ env.STAGE_CONFIG }}

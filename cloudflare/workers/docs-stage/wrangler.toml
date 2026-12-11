@@ -1,0 +1,28 @@
+# aletyx-docs-stage — stage deploy of the Blume-built docs (#2152, Phase 2).
+#
+# Own config on purpose, not an [env.stage] of the production worker
+# (aletyx-platform/cloudflare/workers/docs-mintlify-proxy): a different worker
+# name, no routes, no workers.dev. The route docs-stage.aletyx.ai/* and its DNS
+# record are created by hand by an Administrator; neither this file nor the
+# deploy token (Workers Scripts: Edit + Account Settings: Read) can touch
+# routing, so a deploy from here cannot reach a production hostname.
+name = "aletyx-docs-stage"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[observability.logs]
+enabled = true
+
+# scripts/build-site.sh writes the site to <repo>/dist with /docs as the
+# deployment base (blume.config.ts). base_path keeps dist/ at its root and
+# serves it from /docs/ (Wrangler >= 4.148.0). _headers, _redirects and
+# 404.html emitted by Blume are read from dist/ by the assets layer.
+[assets]
+directory = "../../../dist"
+binding = "ASSETS"
+base_path = "/docs"
+not_found_handling = "404-page"
+html_handling = "auto-trailing-slash"
+run_worker_first = true
