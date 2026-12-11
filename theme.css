@@ -14,3 +14,12 @@ nav[aria-label="Sections"] li:has(> a[href="/docs/dc"]:not([aria-current="page"]
   display: none;
 }
 */
+
+/* Quarantine tab (/docs/quarantine, dev only): not shown in the tab bars (2026-12-08). The section still
+ * exists and is served at /docs/quarantine and /docs/quarantine/<slug>: it is just not advertised. The tab
+ * stays in blume.config.ts because it scopes the sidebar to quarantine/ (without it those pages would land
+ * in the Get started sidebar), so it is hidden here instead of removed there. */
+nav[aria-label="Sections"] a[href="/docs/quarantine"],
+nav[aria-label="Sections"] li:has(> a[href="/docs/quarantine"]) {
+  display: none;
+}

@@ -15,3 +15,6 @@ node_modules/
 .blume/
 dist/
 .blume-verify/
+
+# Python bytecode from the scripts
+__pycache__/

@@ -131,13 +131,18 @@ const referencePage = (rows: VariableRow[]): string =>
     "",
     "To use a variable, write `{{KEY}}` in a Blume Docs page, for example `{{ALETYX_WILDFLY_VERSION}}`. The build replaces it with the value. An unknown `ALETYX_` key fails the build.",
     "",
-    "| Key | Value | Description | Used by |",
-    "| --- | --- | --- | --- |",
+    // Three columns: a fourth "Used by" column overflowed the content width, so the pages that
+    // use a variable go under its description, on their own line.
+    "| Key | Value | Description |",
+    "| --- | --- | --- |",
     ...rows.map((row) => {
       const usedBy = row.references
         .map((ref) => `[${cell(ref.title || ref.slug)}](${ref.slug === "index" ? "/docs" : `/docs/${ref.slug}`})`)
         .join(", ");
-      return `| \`${row.key}\` | ${cell(row.value)} | ${cell(row.description)} | ${usedBy || " "} |`;
+      const notes = [row.description ? cell(row.description) : "", usedBy ? `**Used by:** ${usedBy}` : ""]
+        .filter(Boolean)
+        .join("<br /><br />");
+      return `| \`${row.key}\` | ${cell(row.value)} | ${notes || " "} |`;
     }),
     "",
   ].join("\n");
