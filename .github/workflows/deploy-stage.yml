@@ -1,0 +1,154 @@
+name: Deploy docs to stage
+
+# Stage only (#2152, Phase 2). Builds the Blume site and uploads it to the
+# Worker `aletyx-docs-stage` (cloudflare/workers/docs-stage/wrangler.toml).
+# No route, no DNS and no production worker is touched by this workflow.
+# The deploy token has Workers Scripts: Edit on the whole account, so the
+# target config is checked (name, no routes, no workers.dev) and dry-run
+# before anything is sent. No artifact is uploaded: a preview build contains
+# Draft pages and this repository is public.
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview:
+        description: "Include Draft pages (blume build --preview). Stage sits behind Cloudflare Access."
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-docs-stage
+  cancel-in-progress: false
+
+env:
+  STAGE_CONFIG: cloudflare/workers/docs-stage/wrangler.toml
+  STAGE_WORKER: aletyx-docs-stage
+  WRANGLER_VERSION: "4.170.0"
+
+jobs:
+  deploy-stage:
+    runs-on: ubuntu-latest
+    environment:
+      name: docs-stage
+      url: https://docs-stage.aletyx.ai/docs/
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build site
+        env:
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
+          NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          if [ "$PREVIEW" = "true" ]; then
+            scripts/build-site.sh --preview
+          else
+            scripts/build-site.sh
+          fi
+
+      - name: Check build output
+        run: |
+          test -f dist/index.html
+          test -f dist/404.html
+          test -f dist/_headers
+          test -f dist/_redirects
+          test -d dist/.well-known
+          echo "dist: $(find dist -type f | wc -l) files"
+
+      # The config is PARSED (tomllib, Python 3.11+ on the runner), not grepped,
+      # so every form TOML allows for a route is seen: `route`, `routes` as
+      # strings or tables, single or double quotes, indentation, and the same
+      # keys under any [env.*] (which are refused outright, this deploy never
+      # uses --env). Stage must declare no route at all and keep workers.dev off.
+      - name: Guard the target worker config
+        run: |
+          python3 - "$STAGE_CONFIG" "$STAGE_WORKER" stage <<'EOF'
+          import sys, tomllib
+          cfg_path, expected_name, mode = sys.argv[1:4]
+          ALLOWED_PATTERNS = {
+              "aletyx.ai/docs*", "docs.aletyx.ai", "docs.aletyx.ai/*",
+              "docs.aletyx.com", "docs.aletyx.com/*", "aletyx.com/docs*",
+          }
+          ALLOWED_ZONES = {"aletyx.ai", "aletyx.com"}
+          with open(cfg_path, "rb") as fh:
+              cfg = tomllib.load(fh)
+          errors = []
+          if cfg.get("name") != expected_name:
+              errors.append(f"name is {cfg.get('name')!r}, expected {expected_name!r}")
+          if "env" in cfg:
+              errors.append("[env.*] tables are present; this deploy never uses --env, remove them")
+          def routes_of(table):
+              found = []
+              if "route" in table:
+                  found.append(table["route"])
+              if "routes" in table:
+                  rs = table["routes"]
+                  found.extend(rs if isinstance(rs, list) else [rs])
+              return found
+          declared = routes_of(cfg)
+          for env_name, env in (cfg.get("env") or {}).items():
+              if isinstance(env, dict):
+                  declared.extend(routes_of(env))
+          patterns = []
+          for item in declared:
+              if isinstance(item, str):
+                  patterns.append(item)
+              elif isinstance(item, dict):
+                  patterns.append(str(item.get("pattern", "<route without pattern>")))
+                  if item.get("custom_domain"):
+                      errors.append(f"route {item.get('pattern')!r} is a custom domain; only zone routes are allowed")
+                  zone = item.get("zone_name")
+                  if zone is not None and zone not in ALLOWED_ZONES:
+                      errors.append(f"route {item.get('pattern')!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
+                  if "zone_id" in item:
+                      errors.append(f"route {item.get('pattern')!r} uses zone_id; use zone_name so the zone is readable here")
+              else:
+                  errors.append(f"unreadable route entry: {item!r}")
+          if mode == "stage":
+              if patterns:
+                  errors.append(f"stage must declare no routes, found {patterns}")
+              if cfg.get("workers_dev") is not False:
+                  errors.append("stage must set workers_dev = false")
+          elif mode == "prod":
+              for p in patterns:
+                  if p not in ALLOWED_PATTERNS:
+                      errors.append(f"route pattern {p!r} is not one of the six production docs routes")
+          else:
+              errors.append(f"unknown mode {mode!r}")
+          for e in errors:
+              print(f"::error::{cfg_path}: {e}")
+          print(f"{cfg_path}: name={cfg.get('name')!r} routes={patterns} workers_dev={cfg.get('workers_dev')!r}")
+          sys.exit(1 if errors else 0)
+          EOF
+
+      - name: Wrangler dry run
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: deploy --config ${{ env.STAGE_CONFIG }} --dry-run
+
+      - name: Deploy to stage
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: ${{ env.WRANGLER_VERSION }}
+          command: deploy --config ${{ env.STAGE_CONFIG }}
