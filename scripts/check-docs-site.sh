@@ -137,11 +137,18 @@ if [ -n "$PAGE" ]; then
     if [ -z "$xr" ]; then ok "no X-Robots-Tag on pages (production is indexable)"; else bad "X-Robots-Tag present on production page: $xr"; fi
   fi
 fi
+# robots.txt must exist (200) and be a robots file; a 404 page or a failed request
+# is a failure in every mode, never a pass.
+rs=$(status_of "$BASE/docs/robots.txt")
 robots=$(curl -sS --max-time 25 "$BASE/docs/robots.txt" 2>/dev/null)
-if [ "$PRIVATE" = 1 ]; then
+if [ "$rs" != 200 ]; then
+  bad "robots.txt -> $rs, expected 200"
+elif ! printf '%s' "$robots" | grep -Eqi '^User-agent:'; then
+  bad "robots.txt answers 200 but has no User-agent line (not a robots file)"
+elif [ "$PRIVATE" = 1 ]; then
   if printf '%s' "$robots" | grep -Eq '^Disallow: */ *$'; then ok "robots.txt disallows everything"; else bad "robots.txt does not disallow (private site)"; fi
 else
-  if printf '%s' "$robots" | grep -Eq '^Disallow: */ *$'; then bad "production robots.txt disallows everything"; else ok "robots.txt is Blume's (no blanket Disallow)"; fi
+  if printf '%s' "$robots" | grep -Eq '^Disallow: */ *$'; then bad "production robots.txt disallows everything"; else ok "robots.txt is a crawlable robots file (200, User-agent, no blanket Disallow)"; fi
 fi
 
 # 11. Bare host -> /docs/ (private hosts only; on aletyx.ai the root is the website).
@@ -167,12 +174,13 @@ if [ -n "$PAGE" ]; then
   [ -n "$asset" ] && info "cache-control $asset: $(hdr "$BASE$asset" cache-control)"
 fi
 
-# 14. Every sitemap URL (SWEEP=1).
+# 14. Every sitemap URL (SWEEP=1), requested exactly as published (no trailing-slash
+#     normalisation): a published URL that redirects is a finding, not a pass.
 if [ "${SWEEP:-0}" = 1 ] && [ -n "$sm" ]; then
   total=0; nonok=0
   while read -r u; do
     [ -z "$u" ] && continue
-    path=$(printf '%s' "$u" | sed -E 's#^https?://[^/]+##'); path="${path%/}"
+    path=$(printf '%s' "$u" | sed -E 's#^https?://[^/]+##')
     s=$(status_of "$BASE$path"); total=$((total+1))
     if [ "$s" != 200 ]; then nonok=$((nonok+1)); printf '      %s -> %s\n' "$path" "$s"; fi
   done < <(printf '%s' "$sm" | grep -o '<loc>[^<]*</loc>' | sed -e 's#<loc>##' -e 's#</loc>##')
@@ -187,7 +195,7 @@ if [ -n "${OLD_SITEMAP:-}" ]; then
   t=0; gone=0; redir=0
   while read -r u; do
     [ -z "$u" ] && continue
-    path=$(printf '%s' "$u" | sed -E 's#^https?://[^/]+##'); path="${path%/}"
+    path=$(printf '%s' "$u" | sed -E 's#^https?://[^/]+##')
     s=$(status_of "$BASE$path"); t=$((t+1))
     case "$s" in
       200) ;;
