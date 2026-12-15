@@ -75,23 +75,72 @@ jobs:
           fi
           echo "dist: $(find dist -type f | wc -l) files"
 
+      # The config is PARSED (tomllib, Python 3.11+ on the runner), not grepped,
+      # so every form TOML allows for a route is seen: `route`, `routes` as
+      # strings or tables, single or double quotes, indentation, and the same
+      # keys under any [env.*] (which are refused outright, this deploy never
+      # uses --env). Before the cutover the list must be empty; after it, only
+      # the six production docs routes in the two zones, never a custom domain.
       - name: Guard the target worker config
         run: |
-          grep -Eq "^name *= *\"$PROD_WORKER\"\$" "$PROD_CONFIG" \
-            || { echo "::error::$PROD_CONFIG does not name $PROD_WORKER"; exit 1; }
-          # Routes: none before the cutover, afterwards only the six production
-          # docs routes. The inline form (routes = [...]) is refused so that every
-          # pattern is a [[routes]] table this check can read.
-          if grep -Eq '^ *routes? *=' "$PROD_CONFIG"; then
-            echo "::error::$PROD_CONFIG uses the inline routes form; use [[routes]] tables"; exit 1
-          fi
-          allowed='^(aletyx\.ai/docs\*|docs\.aletyx\.ai|docs\.aletyx\.ai/\*|docs\.aletyx\.com|docs\.aletyx\.com/\*|aletyx\.com/docs\*)$'
-          mapfile -t patterns < <(sed -nE 's/^ *pattern *= *"([^"]*)".*/\1/p' "$PROD_CONFIG")
-          for p in "${patterns[@]}"; do
-            [[ "$p" =~ $allowed ]] \
-              || { echo "::error::route pattern '$p' is not one of the six production docs routes"; exit 1; }
-          done
-          echo "routes declared in $PROD_CONFIG: ${#patterns[@]}"
+          python3 - "$PROD_CONFIG" "$PROD_WORKER" prod <<'EOF'
+          import sys, tomllib
+          cfg_path, expected_name, mode = sys.argv[1:4]
+          ALLOWED_PATTERNS = {
+              "aletyx.ai/docs*", "docs.aletyx.ai", "docs.aletyx.ai/*",
+              "docs.aletyx.com", "docs.aletyx.com/*", "aletyx.com/docs*",
+          }
+          ALLOWED_ZONES = {"aletyx.ai", "aletyx.com"}
+          with open(cfg_path, "rb") as fh:
+              cfg = tomllib.load(fh)
+          errors = []
+          if cfg.get("name") != expected_name:
+              errors.append(f"name is {cfg.get('name')!r}, expected {expected_name!r}")
+          if "env" in cfg:
+              errors.append("[env.*] tables are present; this deploy never uses --env, remove them")
+          def routes_of(table):
+              found = []
+              if "route" in table:
+                  found.append(table["route"])
+              if "routes" in table:
+                  rs = table["routes"]
+                  found.extend(rs if isinstance(rs, list) else [rs])
+              return found
+          declared = routes_of(cfg)
+          for env_name, env in (cfg.get("env") or {}).items():
+              if isinstance(env, dict):
+                  declared.extend(routes_of(env))
+          patterns = []
+          for item in declared:
+              if isinstance(item, str):
+                  patterns.append(item)
+              elif isinstance(item, dict):
+                  patterns.append(str(item.get("pattern", "<route without pattern>")))
+                  if item.get("custom_domain"):
+                      errors.append(f"route {item.get('pattern')!r} is a custom domain; only zone routes are allowed")
+                  zone = item.get("zone_name")
+                  if zone is not None and zone not in ALLOWED_ZONES:
+                      errors.append(f"route {item.get('pattern')!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
+                  if "zone_id" in item:
+                      errors.append(f"route {item.get('pattern')!r} uses zone_id; use zone_name so the zone is readable here")
+              else:
+                  errors.append(f"unreadable route entry: {item!r}")
+          if mode == "stage":
+              if patterns:
+                  errors.append(f"stage must declare no routes, found {patterns}")
+              if cfg.get("workers_dev") is not False:
+                  errors.append("stage must set workers_dev = false")
+          elif mode == "prod":
+              for p in patterns:
+                  if p not in ALLOWED_PATTERNS:
+                      errors.append(f"route pattern {p!r} is not one of the six production docs routes")
+          else:
+              errors.append(f"unknown mode {mode!r}")
+          for e in errors:
+              print(f"::error::{cfg_path}: {e}")
+          print(f"{cfg_path}: name={cfg.get('name')!r} routes={patterns} workers_dev={cfg.get('workers_dev')!r}")
+          sys.exit(1 if errors else 0)
+          EOF
 
       - name: Wrangler dry run
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
