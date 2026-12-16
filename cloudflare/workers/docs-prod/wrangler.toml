@@ -8,8 +8,9 @@
 # The hostnames declared below are the ones moved from the proxy by hand at
 # the cutover of 2026-12-16 (aletyx-internal-issues#2152): five zone routes
 # and one custom domain. They are listed so that this file matches what is
-# live; a deploy finds them already attached to this worker and changes
-# nothing. deploy-prod.yml refuses any other pattern, zone or custom domain.
+# live; a deploy is expected to find them already attached to this worker
+# and to change nothing (the API check after each deploy confirms it).
+# deploy-prod.yml refuses any other pattern, zone or custom domain.
 name = "aletyx-docs"
 main = "worker.js"
 compatibility_date = "2026-12-01"
