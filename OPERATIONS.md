@@ -24,6 +24,15 @@ The build fails at the start if any of these is missing.
 - The build reads the variables from the environment. For local runs only, it also reads them from `.env` or `.env.local` at the repo root; exported values take precedence. Never commit those files (they are git-ignored).
 - In GitHub Actions, the variables come from repository secrets with the same names (see [CI](#ci)).
 
+## Analytics
+
+Production builds load the Google tag set in `lib/analytics.ts` (`GOOGLE_TAG_ID`): a Tag Manager container (`GTM-...`) or a GA4 measurement ID (`G-...`). The ID is public, so it is committed, not a secret.
+
+- `blume dev` never loads it, so local visits are not counted.
+- The optional variable `GOOGLE_TAG_ID` overrides the committed ID for one build. Set to an empty string, it turns tracking off: the stage deploy does that.
+- A value in neither format fails the build.
+- With a Tag Manager container, the tags, their triggers and the cookie consent banner are set up in the container, not here. Pages change without a full load, so page view tags need a History Change trigger.
+
 ## Build
 
 ```sh

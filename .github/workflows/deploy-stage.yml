@@ -54,6 +54,8 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
           NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
+          # No Google tracking on stage (lib/analytics.ts): stage visits stay out of the reports.
+          GOOGLE_TAG_ID: ""
           PREVIEW: ${{ inputs.preview }}
         run: |
           if [ "$PREVIEW" = "true" ]; then

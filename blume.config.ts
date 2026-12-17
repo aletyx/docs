@@ -2,6 +2,7 @@ import { defineConfig } from "blume";
 import { custom } from "blume/sources";
 import { notionSource } from "blume/sources/notion.ts";
 import { z } from "zod";
+import { googleTracking } from "./lib/analytics.ts";
 import { withDevOnlySections } from "./lib/dev-only-sections.ts";
 import { withDocVariables } from "./lib/doc-variables.ts";
 import { withHeadingLevels } from "./lib/heading-levels.ts";
@@ -12,6 +13,8 @@ import { withNotionLinks } from "./lib/notion-links.ts";
 const isDev = process.argv.includes("dev");
 
 export default defineConfig({
+  // Google tracking, in production builds only (never `blume dev`). The tag ID and the stage switch are in lib/analytics.ts.
+  analytics: googleTracking(),
   // Mount the whole site at aletyx.ai/docs, as Mintlify was: dist/ holds only the site, and every page,
   // asset (_astro/), llms.txt, robots.txt and sitemap.xml is served under /docs. The host serves dist/ at
   // /docs/*, so the aletyx.ai routing for /docs* stays as it is and only its upstream changes.
