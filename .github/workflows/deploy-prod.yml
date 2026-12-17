@@ -3,11 +3,12 @@ name: Deploy docs to production
 # Production (#2152, Phase 5). Builds the Blume site WITHOUT --preview (no
 # Draft page ever reaches production: there is no input for it) and uploads
 # it to the Worker `aletyx-docs` (cloudflare/workers/docs-prod/wrangler.toml).
-# Routing is not touched by this workflow: the six production routes are
-# moved from aletyx-docs-mintlify-proxy by hand at the cutover and declared
-# in the config afterwards; the guard below refuses any other pattern. The
-# deploy token has Workers Scripts: Edit on the whole account, so the target
-# config is checked (name, routes) and dry-run before anything is sent.
+# The production hostnames (five zone routes and the custom domain
+# docs.aletyx.com, moved from aletyx-docs-mintlify-proxy by hand at the
+# cutover of 2026-12-16) are declared in that config; the guard below refuses
+# any other pattern, zone or custom domain and requires workers_dev = false.
+# The deploy token has Workers Scripts: Edit on the whole account, so the
+# target config is checked (name, routes) and dry-run before anything is sent.
 # Environment docs-prod: approval required on every run.
 
 on:
@@ -79,17 +80,20 @@ jobs:
       # so every form TOML allows for a route is seen: `route`, `routes` as
       # strings or tables, single or double quotes, indentation, and the same
       # keys under any [env.*] (which are refused outright, this deploy never
-      # uses --env). Before the cutover the list must be empty; after it, only
-      # the six production docs routes in the two zones, never a custom domain.
+      # uses --env). Production: only the five docs routes in the two zones and
+      # the custom domain docs.aletyx.com, with workers_dev = false.
       - name: Guard the target worker config
         run: |
           python3 - "$PROD_CONFIG" "$PROD_WORKER" prod <<'EOF'
           import sys, tomllib
           cfg_path, expected_name, mode = sys.argv[1:4]
+          # Production hostnames of the docs as moved by hand at the cutover of
+          # 2026-12-16: five zone routes and one custom domain. Nothing else passes.
           ALLOWED_PATTERNS = {
               "aletyx.ai/docs*", "docs.aletyx.ai", "docs.aletyx.ai/*",
               "docs.aletyx.com", "docs.aletyx.com/*", "aletyx.com/docs*",
           }
+          ALLOWED_CUSTOM_DOMAINS = {"docs.aletyx.com"}
           ALLOWED_ZONES = {"aletyx.ai", "aletyx.com"}
           with open(cfg_path, "rb") as fh:
               cfg = tomllib.load(fh)
@@ -115,14 +119,15 @@ jobs:
               if isinstance(item, str):
                   patterns.append(item)
               elif isinstance(item, dict):
-                  patterns.append(str(item.get("pattern", "<route without pattern>")))
-                  if item.get("custom_domain"):
-                      errors.append(f"route {item.get('pattern')!r} is a custom domain; only zone routes are allowed")
+                  pattern = str(item.get("pattern", "<route without pattern>"))
+                  patterns.append(pattern)
+                  if item.get("custom_domain") and (mode != "prod" or pattern not in ALLOWED_CUSTOM_DOMAINS):
+                      errors.append(f"route {pattern!r} is a custom domain; only {sorted(ALLOWED_CUSTOM_DOMAINS)} may be one, and only in production")
                   zone = item.get("zone_name")
                   if zone is not None and zone not in ALLOWED_ZONES:
-                      errors.append(f"route {item.get('pattern')!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
+                      errors.append(f"route {pattern!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
                   if "zone_id" in item:
-                      errors.append(f"route {item.get('pattern')!r} uses zone_id; use zone_name so the zone is readable here")
+                      errors.append(f"route {pattern!r} uses zone_id; use zone_name so the zone is readable here")
               else:
                   errors.append(f"unreadable route entry: {item!r}")
           if mode == "stage":
@@ -133,7 +138,9 @@ jobs:
           elif mode == "prod":
               for p in patterns:
                   if p not in ALLOWED_PATTERNS:
-                      errors.append(f"route pattern {p!r} is not one of the six production docs routes")
+                      errors.append(f"route pattern {p!r} is not one of the production docs hostnames")
+              if cfg.get("workers_dev") is not False:
+                  errors.append("production must set workers_dev = false; the workers.dev address was for the pre-cutover validation only")
           else:
               errors.append(f"unknown mode {mode!r}")
           for e in errors:
