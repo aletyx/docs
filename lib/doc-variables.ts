@@ -1,6 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { Client } from "@notionhq/client";
+import { getBlumeVersion } from "blume/core/version.ts";
 import { escapeMarkdownText } from "blume/sources/lower.ts";
 import type { ContentSource, SourceEntry } from "blume/sources/types.ts";
 
@@ -130,6 +131,10 @@ const referencePage = (rows: VariableRow[]): string =>
     "This page lists every doc variable. It is generated at build time from the Doc Variables database in Notion, so edit the values there, not here. It is always a draft, so only `blume dev` shows it.",
     "",
     "To use a variable, write `{{KEY}}` in a Blume Docs page, for example `{{ALETYX_WILDFLY_VERSION}}`. The build replaces it with the value. An unknown `ALETYX_` key fails the build.",
+    "",
+    // The Blume that built this page: the installed package, which can differ from the one a deployed site was
+    // built with. A deployed site reports its own in /docs/agent-readability.json.
+    `This site was built with Blume \`${getBlumeVersion()}\`. A deployed site reports the version it was built with in the \`generator\` field of \`/docs/agent-readability.json\`.`,
     "",
     // Three columns: a fourth "Used by" column overflowed the content width, so the pages that
     // use a variable go under its description, on their own line.
