@@ -70,8 +70,9 @@ PLACEHOLDER = re.compile(
     r"|w3\.org/(19|20)\d\d/|maven\.apache\.org/(POM|SETTINGS|xsd)|omg\.org/spec/|/xsd/|kiegroup/drools/kie-dmn/_|/schema/|\.xsd$",
     re.I,
 )
-# The only pages outside dc/ that may link into the legacy section (CLAUDE.md).
-DC_ENTRY_POINTS = {"index", "platform/05-faq/decision-control"}
+# The only pages outside the legacy Decision Control section that may link into it (CLAUDE.md), by Nav path.
+DC_ENTRY_POINTS = {"index", "10-platform/05-faq/decision-control"}
+LEGACY, QUARANTINE = "40-decision-control/", "quarantine/"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
 
@@ -255,8 +256,10 @@ def main():
         page = pages[path]
         row = inventory.get(path, {})
         published = row.get("status") == "Published"
-        in_dc = path == "dc" or path.startswith("dc/")
-        in_quarantine = path == "quarantine" or path.startswith("quarantine/")
+        # Sections are read off the Nav path (the place in the sidebar): addresses carry no product.
+        nav = row.get("nav") or row.get("slug") or path
+        in_dc = nav.startswith(LEGACY)
+        in_quarantine = nav.startswith(QUARANTINE) or path == "quarantine" or path.startswith("quarantine/")
         url = ORIGIN + BASE + ("/" + path if path else "")
         problems, links, notes = [], [], []
 
@@ -281,14 +284,15 @@ def main():
                     if fragment and fragment not in target_page.ids:
                         problem("missing-anchor", f"no #{fragment} on /docs/{target}", href, link["text"])
                     trow = inventory.get(target, {})
-                    t_quarantine = target == "quarantine" or target.startswith("quarantine/")
-                    t_dc = target == "dc" or target.startswith("dc/")
+                    t_nav = trow.get("nav") or trow.get("slug") or target
+                    t_quarantine = t_nav.startswith(QUARANTINE) or target == "quarantine" or target.startswith("quarantine/")
+                    t_dc = t_nav.startswith(LEGACY)
                     if published and trow and trow.get("status") != "Published":
                         problem("published-links-to-draft", f"/docs/{target} is {trow.get('status') or 'not Published'}: this link 404s in production", href, link["text"])
                     elif t_quarantine and not in_quarantine:
                         problem("links-to-quarantine", f"/docs/{target} is quarantined", href, link["text"])
-                    if t_dc and not in_dc and not in_quarantine and (row.get("slug") or path) not in DC_ENTRY_POINTS:
-                        problem("links-into-legacy-dc", f"/docs/{target}: only the index page and the Decision Control FAQ item link into /dc", href, link["text"])
+                    if t_dc and not in_dc and not in_quarantine and nav not in DC_ENTRY_POINTS:
+                        problem("links-into-legacy-dc", f"/docs/{target}: only the index page and the Decision Control FAQ item link into the legacy Decision Control section", href, link["text"])
             elif LOCAL.match(absolute):
                 entry["kind"] = "local"
                 notes.append({"kind": "local-address-link", "detail": "works only on the reader's machine", "href": href, "text": link["text"]})

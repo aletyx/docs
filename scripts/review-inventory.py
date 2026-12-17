@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """review-inventory.py: list every docs page with its Notion properties and content metrics.
 
-One row per page of the Notion Docs database: Notion id and URL, Name, Slug,
-Status, Section, Product, Flag, the review-queue columns, and what the page
-holds (words, images, code blocks, docs links, external links), counted in the
-Markdown that `blume dev` rendered (.blume/content/notion/<slug>.mdx).
+One row per page of the Notion Docs database: Notion id and URL, Name, Slug
+(the page's address), Nav path (its place in the sidebar: product folder,
+section folders, page name), Status, Section, Product, Flag, the review-queue
+columns, and what the page holds (words, images, code blocks, docs links,
+external links), counted in the Markdown that `blume dev` rendered (.blume/content/notion/<nav path>.mdx).
 
 It is the work list for a full site review (see "Full site review" in
 CLAUDE.md). It only reads: Notion through the API, the rendered pages from the
@@ -79,9 +80,12 @@ FENCE = re.compile(r"^(```|~~~)", re.M)
 LINK = re.compile(r"(!?)\[((?:[^\]\\]|\\.)*)\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
 
 
-def metrics(slug):
-    """Counts from the rendered Markdown. Links inside code blocks are not links."""
-    path = os.path.join(CONTENT, slug + ".mdx")
+def metrics(nav):
+    """Counts from the rendered Markdown. Links inside code blocks are not links.
+
+    Blume stages each page under its Nav path (lib/nav-paths.ts), not under its Slug.
+    """
+    path = os.path.join(CONTENT, nav + ".mdx")
     if not os.path.exists(path):
         return {"rendered": False}
     raw = open(path, encoding="utf-8").read()
@@ -143,12 +147,14 @@ def main():
             p = page["properties"]
             slug = text(p.get("Slug"))
             path = re.sub(r"(^|/)index$", "", slug)
+            nav = text(p.get("Nav path")) or slug
             row = {
                 "id": page["id"].replace("-", ""),
                 "notion_url": page["url"],
                 "title": text(p.get("Name")),
                 "description": text(p.get("Description")),
                 "slug": slug,
+                "nav": nav,
                 "served_url": f"{DEV}/{path}" if path else DEV,
                 "status": text(p.get("Status")),
                 "section": text(p.get("Section")),
@@ -161,26 +167,26 @@ def main():
                 "reviewed_by": text(p.get("Reviewed by")),
                 "last_edited": page["last_edited_time"],
             }
-            row.update(metrics(slug) if slug else {"rendered": False})
+            row.update(metrics(nav) if slug else {"rendered": False})
             pages.append(row)
         cursor = res.get("next_cursor") if res.get("has_more") else None
         if not cursor:
             break
 
-    pages.sort(key=lambda r: (r["slug"].split("/")[0] if "/" in r["slug"] else "", r["slug"]))
+    pages.sort(key=lambda r: (r["nav"].split("/")[0] if "/" in r["nav"] else "", r["nav"]))
     os.makedirs(os.path.dirname(out), exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump(pages, f, indent=1, ensure_ascii=False)
 
     if not quiet:
-        top = lambda r: r["slug"].split("/")[0] if "/" in r["slug"] else "(get started)"
+        top = lambda r: r["nav"].split("/")[0] if "/" in r["nav"] else "(get started)"
         print(f"{len(pages)} pages -> {os.path.relpath(out, ROOT)}")
-        print(f"{'folder':<20}{'pages':>6}{'publ':>6}{'draft':>6}{'green':>6}{'review':>7}{'red':>5}{'words':>8}{'imgs':>6}{'ext':>6}")
+        print(f"{'folder':<24}{'pages':>6}{'publ':>6}{'draft':>6}{'green':>6}{'review':>7}{'red':>5}{'words':>8}{'imgs':>6}{'ext':>6}")
         for folder in sorted({top(r) for r in pages}):
             rows = [r for r in pages if top(r) == folder]
             flags = Counter(r["flag"] for r in rows)
             print(
-                f"{folder:<20}{len(rows):>6}"
+                f"{folder:<24}{len(rows):>6}"
                 f"{sum(r['status'] == 'Published' for r in rows):>6}"
                 f"{sum(r['status'] != 'Published' for r in rows):>6}"
                 f"{flags.get('⚑ Green', 0):>6}{flags.get('⚑ Review', 0):>7}{flags.get('⚑ Red', 0):>5}"

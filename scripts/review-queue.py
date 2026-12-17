@@ -11,7 +11,8 @@ more relevant and have more inbound links come first.
              polish 0.3, at most 15 in all. A Draft page that live pages link to
              counts as Published, with one error per linking page (those links 404).
   relevance  Get started 1.0, Platform 0.9, Playground 0.8, Enterprise Builds 0.6,
-             the legacy dc/ section 0.15. Drafts count half, section index pages x1.2.
+             the legacy Decision Control section 0.15, read off the first folder of the
+             page's Nav path. Drafts count half, section index pages x1.2.
   inbound    1 + log2(1 + live pages linking to it + a quarter of the Draft pages).
 
 Pages never reviewed come first, then the reviewed ones, each group by priority.
@@ -45,20 +46,21 @@ WEIGHT = {"error": 3, "engineering": 2, "product": 2, "decision": 1.5, "gap": 1,
 OPEN_CAP = 15
 
 
-def relevance(slug, status):
-    if slug.startswith("dc/") or slug == "dc/index":
+def relevance(nav, status):
+    """`nav` is the page's Nav path (its place in the sidebar), not its Slug: addresses carry no product."""
+    if nav.startswith("40-decision-control/"):
         base, name = 0.15, "legacy Decision Control"
-    elif slug.startswith("platform/"):
+    elif nav.startswith("10-platform/"):
         base, name = 0.9, "Platform"
-    elif slug.startswith("playground/"):
+    elif nav.startswith("20-playground/"):
         base, name = 0.8, "Playground"
-    elif slug.startswith("enterprise-builds/"):
+    elif nav.startswith("30-enterprise-builds/"):
         base, name = 0.6, "Enterprise Builds"
     else:
         base, name = 1.0, "Get started"
     if status != "Published":
         base *= 0.5
-    if slug == "index" or slug.endswith("/index"):
+    if nav == "index" or nav.endswith("/index"):
         base *= 1.2
         name += " (section index)"
     return base, name
@@ -105,7 +107,8 @@ def main():
     ranked, out_of_queue = [], []
     for row in inventory:
         slug = row["slug"]
-        if slug.startswith("quarantine/") or row["section"] == "Quarantine":
+        nav = row.get("nav") or slug
+        if nav.startswith("quarantine/") or slug.startswith("quarantine/") or row["section"] == "Quarantine":
             out_of_queue.append(row)
             continue
         live = sorted(s for s in inbound[slug] if status.get(s) == "Published")
@@ -118,7 +121,7 @@ def main():
         open_points = min(OPEN_CAP, sum(WEIGHT[k] * n for k, n in counts.items() if k in WEIGHT))
         flag = row["flag"] if not outcome.get(slug) else outcome[slug].get("now", row["flag"])
         broken = FLAG.get(flag, 2) + open_points
-        rel, rel_name = relevance(slug, state)
+        rel, rel_name = relevance(nav, state)
         link_factor = 1 + math.log2(1 + len(live) + len(drafts) / 4)
         score = broken * rel * link_factor
         open_text = ", ".join(f"{n} {k}" for k, n in counts.items() if n) or "nothing"

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""launch-check.py: fail if an address of the old (Mintlify) docs stops working.
+"""launch-check.py: fail if an address the docs have had stops working.
+
+The addresses are the ones of the old Mintlify site and the ones the Blume site
+has served since (scripts/launch-urls.txt).
 
 Every path in scripts/launch-urls.txt must end on a page: either the page is
 still at that address, or one redirect leads to a page. A 404, a redirect to a

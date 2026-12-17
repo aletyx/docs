@@ -120,7 +120,7 @@ Platform vocabulary used on the site: workspace, unit, model (the file that hold
 
 ## Open questions
 
-- **The slug `platform/05-faq/accountable-ai`.** The page is now titled "What does accountability mean for AI agents?" and the term is gone from the docs, but the slug still carries it. Renaming it needs a 301 redirect.
+- **The slug `faq/concepts/accountable-ai`.** The page is now titled "What does accountability mean for AI agents?" and the term is gone from the docs, but the slug still carries it. It is the address the page had on the Mintlify site (its Canonical URL), so renaming it means leaving that address and needs a 301 redirect.
 - **Mortgage page vocabulary.** The Mortgage AI Governance page still says "explainable", "guardrails" and "audit trails". It reads as older copy. The docs follow the home and Platform pages. Its sources changed on 2026-12-08: Fannie Mae's Information Security and Business Resiliency Supplement, Section 4 ("Effective January 18, 2027. Replaces Lender Letter LL-2026-04") and Freddie Mac Seller/Servicer Guide Section 1302.8. A docs page that cites the GSE rules cites these, not LL-2026-04.
 - **AWS Marketplace pages.** The site says the Sandbox is temporarily unavailable on AWS Marketplace (December 2026). The docs pages that walk through an AWS Marketplace deployment or troubleshoot one describe something a reader cannot get today. Decide whether they are quarantined until it returns or keep a notice at the top.
 - **Customer logos.** The home and Enterprise Drools pages show the logos of Pennymac, JPMorgan Chase, Dubai Islamic Bank, Omron and UNIR. Whether the docs may name them is not decided. Until it is, the docs name only Pennymac, which the site quotes.

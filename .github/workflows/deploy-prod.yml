@@ -54,8 +54,9 @@ jobs:
           NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
         run: scripts/build-site.sh
 
-      # Every address of the old Mintlify site must still reach a page
-      # (OPERATIONS.md, "Old addresses"; scripts/launch-urls.txt, 329 paths).
+      # Every address of the old Mintlify site, and every address the Blume site
+      # has served, must still reach a page (OPERATIONS.md, "Old addresses";
+      # scripts/launch-urls.txt).
       # Same check as build-docs.yml runs on production builds, here on the
       # build that is actually published.
       - name: Check old addresses

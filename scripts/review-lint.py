@@ -73,7 +73,7 @@ WORDING = [
     ("site-moved", r"auditor can check why|Making AI Agents Suitable|twitter\.com/aletyx|BAMOE v8 (is |was )?(end of life|EOL|end-of-life)|LL-2026-04|playground\.aletyx\.com", I,
      "the company site changed this (see MESSAGING.md, source read date)"),
 ]
-# Names the current product no longer has. Right on legacy dc/ and quarantined pages, a prompt everywhere else.
+# Names the current product no longer has. Right on legacy Decision Control and quarantined pages, a prompt everywhere else.
 RETIRED = r"\b(Decision Control( Tower)?( Sidecar)?|DMN Runner|Dev Deployments?|accelerators?|Extended Services|KIE Sandbox|AWS Marketplace)\b"
 LINK_TEXT = re.compile(r"\[(here|click here|this|this page|this link|link|more|read more|learn more|see more|https?://[^\]]+)\]\(", I)
 CAPS = [
@@ -121,10 +121,11 @@ def title_case(heading):
     return len(words) >= 2 and sum(w[0].isupper() for w in words) / len(words) >= 0.6
 
 
-def lint_source(slug, text, meta):
+def lint_source(slug, text, meta, nav=None):
+    """`nav` is the page's Nav path (its place in the sidebar): the legacy and quarantine sections are read off it."""
     hits, stats = [], Counter()
     add = lambda check, line, msg: hits.append({"check": check, "line": line, "text": msg[:260]})
-    legacy = slug.startswith(("dc/", "quarantine/")) or slug == "dc/index"
+    legacy = (nav or slug).startswith(("40-decision-control/", "quarantine/")) or slug.startswith("quarantine/")
     in_code, fence_line, headings, sentences, versions = False, 0, [], [], Counter()
     lines = text.split("\n")
     for n, raw in enumerate(lines, 1):
@@ -320,7 +321,7 @@ def main():
             missing.append(slug)
             continue
         meta = json.load(open(os.path.join(NOTION, slug + ".json"), encoding="utf-8"))
-        hits, stats, versions = lint_source(slug, open(md, encoding="utf-8").read(), meta)
+        hits, stats, versions = lint_source(slug, open(md, encoding="utf-8").read(), meta, row.get("nav"))
         pages[slug] = {"status": row["status"], "hits": hits, "stats": stats, "versions": versions, "url": row["served_url"]}
     if "--no-render" not in args:
         with ThreadPoolExecutor(8) as pool:

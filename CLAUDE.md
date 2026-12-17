@@ -7,6 +7,14 @@
 - Check every new or changed page in `blume dev` at `/docs/<slug>`: every section, callout, list, code block, image and link must render. Drafts show only in `blume dev`.
 - After adding or changing a page, compare it with the other pages. If two are too similar, propose a merge; the user chooses which page to keep. Never merge on your own.
 
+## Addresses and the sidebar
+
+- `Slug` is the page's address: `/docs/<slug>`. A page that existed on the Mintlify site keeps the address it had there: its Slug is the path of its `Canonical URL`. That address is served directly, with its Markdown twin (`/docs/<slug>.md`), never through a redirect. Don't change the Slug of such a page.
+- `Nav path` is the page's place in the sidebar, apart from its address: product folder, section folders, page name (e.g. `30-enterprise-builds/03-drools/rule-engine`). Each folder is a sidebar group, its numeric prefix sets the order, and a page named `index` is the group's landing page. The product folders are `10-platform`, `20-playground`, `30-enterprise-builds` and `40-decision-control`; Get started pages have no folder. `lib/nav-paths.ts` applies it, and the build warns about a page with no Nav path.
+- To move a page in the sidebar, change its Nav path: the address stays, so no redirect is needed.
+- A new page gets both: a Nav path in its product folder, and a Slug that will not change once the page is Published.
+- The site has one sidebar and no product tabs: Blume matches a tab to a page by the start of its address, and the Mintlify addresses do not start with their product.
+
 ## Review flags
 
 - Every page has a Flag:
@@ -20,14 +28,14 @@
 
 ## Review queue
 
-- Four internal Documentation Database columns track the page review: `Review #` (position in the queue, most impact and most problems first), `Review reason`, `Reviewed on` and `Reviewed by`. Blume publishes only Name, Description, Status, Order and Slug, so these never reach the site; keep it that way (don't map them in `blume.config.ts` or `lib/`).
+- Four internal Documentation Database columns track the page review: `Review #` (position in the queue, most impact and most problems first), `Review reason`, `Reviewed on` and `Reviewed by`. Blume publishes only Name, Description, Status, Order, Slug and Nav path, so these never reach the site; keep it that way (don't map them in `blume.config.ts` or `lib/`).
 - Work the queue by sorting on `Review #` and taking the lowest page with no `Reviewed on`. When the review starts, set `Reviewed by` to the reviewer. Only when the review is done, set `Reviewed on` and set the Flag to match the outcome, and add a page comment summarizing what changed and what is still open.
 - Whenever asked to review or copy-edit a page, check every link on it, in Notion and on the rendered site: docs links must load (and not point to a Draft from a Published page), external links must reach a live page, and external links must open in a new tab (`markdown.externalLinks` in `blume.config.ts`).
 - Every review response gives two links to the page: the served page (`http://127.0.0.1:4321/docs/<slug>` in `blume dev`) and the Notion page.
 - A page moved to Quarantine during review leaves the queue: clear its `Review #`.
 - Ranking, used for new pages too: pages that are more broken, more relevant and have more inbound links come first. Priority is broken × relevance × inbound links:
   - Broken: the Flag (Red 4, Review 2, Green 0.5) plus each open item, checked against the current page text: errors readers hit (failing or outdated commands, code that does not compile, wrong results, conflicts between pages, missing content) 3, questions for engineering or product 2, the user's decisions 1.5, gaps 1, polish 0.3. Open items add at most 15. Notes written before a page's latest "Resolved" comment don't count. A Draft page that live pages link to counts as Published, with one error per linking page, since those links 404.
-  - Relevance: Get started 1.0, Platform 0.9, Playground 0.8, Enterprise Builds 0.6, the legacy `dc/` section 0.15. Drafts count half, section index pages ×1.2.
+  - Relevance, by the product folder of the Nav path: Get started 1.0, Platform 0.9, Playground 0.8, Enterprise Builds 0.6, the legacy Decision Control section 0.15. Drafts count half, section index pages ×1.2.
   - Inbound links: 1 + log2(1 + live pages linking to it + a quarter of the Draft pages linking to it).
   - Reviewed pages go to the end of the queue.
 
@@ -53,17 +61,17 @@ A full review checks every page reachable from `http://127.0.0.1:4321/docs` (no 
 
 ## Quarantine (outdated pages)
 
-- Outdated pages move to the hidden Quarantine section instead of being trashed: set Section to `Quarantine`, Status to `Draft`, Flag to `⚑ Red`, and change the Slug to `quarantine/<old-slug>`. Keep the Order.
-- Quarantined pages are served only in `blume dev`, at `/docs/quarantine` (the section index) and `/docs/quarantine/<old-slug>`. The section is not in the menu: its tab is hidden (`theme.css`), so open it by URL. Every other build (production, and `--preview` builds that keep Drafts) drops them at the source (`lib/dev-only-sections.ts`), so no Published page may link to a quarantined page.
+- Outdated pages move to the hidden Quarantine section instead of being trashed: set Section to `Quarantine`, Status to `Draft`, Flag to `⚑ Red`, and change the Slug to `quarantine/<old-slug>` and the Nav path to `quarantine/<old-nav-path>`. Keep the Order.
+- Quarantined pages are served only in `blume dev`, at `/docs/quarantine` (the section index) and `/docs/quarantine/<old-slug>`. The section is not in the menu: its tab exists only in `blume dev`, to keep these pages out of the main sidebar, and the tab bar is hidden (`theme.css`), so open it by URL. Every other build (production, and `--preview` builds that keep Drafts) drops them at the source (`lib/dev-only-sections.ts`), so no Published page may link to a quarantined page.
 - Add a top callout saying why the page was quarantined, what would bring it back, and who decides. Record the move as a page comment and as a dated Changelog entry on the migration tracker.
 - If the page was Published, ship a 301 in `blume.config.ts` (`redirects`) from its old slug to the page that replaces it, or to its section index when nothing does.
-- A quarantined page leaves by being rewritten (move it back to its product folder, with a redirect from the quarantine slug) or by being trashed after the user decides, with the decision recorded as a page comment first.
+- A quarantined page leaves by being rewritten (give it back its Slug and its Nav path, with a redirect from the quarantine slug, and remove the 301 that was shipped from its old address) or by being trashed after the user decides, with the decision recorded as a page comment first.
 
-## Legacy Decision Control (`/docs/dc`)
+## Legacy Decision Control
 
-- The old Decision Control, Decision Control Tower and Sidecar docs live under slug `dc/` with Section `Decision Control`. They are Published, and `lib/legacy-section.ts` noindexes them and drops them from site search. The "Decision Control" header tab is visible for now (since 2026-11-17) and will be phased out; to hide it except on `dc/` pages, uncomment the rule in `theme.css`.
+- The old Decision Control, Decision Control Tower and Sidecar docs are the sidebar group "Decision Control": Nav path folder `40-decision-control/`, Section `Decision Control`. They are served at the addresses they had on the Mintlify site (`/docs/decision-control/...`, `/docs/decision-control-tower/...`, and a few under `/docs/deployment`, `/docs/guides` and `/docs/faq`). They are Published, and `lib/legacy-section.ts` noindexes them and drops them from site search, by Nav path. The group is visible in the sidebar for now and will be phased out.
 - Each page starts with a gray legacy-notice callout instead of 🚩 callouts; its open items stay in page comments, and its Flag stays `⚑ Red` until they are resolved.
-- The intended entry points are the end of the index page and the FAQ item `platform/05-faq/decision-control`. Ask the user before adding other links from new-platform pages into `/dc`.
+- The intended entry points are the end of the index page and the FAQ item `platform/05-faq/decision-control`. Ask the user before adding other links from new-platform pages into the legacy section.
 
 ## Blume rendering (Notion source)
 
@@ -88,8 +96,8 @@ A full review checks every page reachable from `http://127.0.0.1:4321/docs` (no 
 ## Repo changes
 
 - Run `scripts/links-check.sh` before committing content or nav changes.
-- Every page move or rename ships with a 301 redirect in `blume.config.ts` (`redirects`). If an existing redirect points at the old slug, point it at the new one: no chains.
-- After changing redirects or slugs, run `scripts/launch-check.py` on a production build: every address of the old Mintlify site (`scripts/launch-urls.txt`) must still reach a page.
+- Every change of a page's address (its Slug) ships with a 301 redirect in `blume.config.ts` (`redirects`). If an existing redirect points at the old slug, point it at the new one: no chains. A redirect whose `from` is the address of a live page must go: the page wins.
+- After changing redirects or slugs, run `scripts/launch-check.py` on a production build: every address of the old Mintlify site, and every address the Blume site has served (`scripts/launch-urls.txt`), must still reach a page.
 - A redirect with `status: 302` is waiting for a Draft page (its path is in the line's comment). When that page is published, point the line at it and remove `status`.
 - Tickets live in `aletyx/aletyx-content-issues` (`gh issue <cmd> --repo aletyx/aletyx-content-issues`), never this repo. Rank by priority label, business relevance, then nav order. After picking a ticket, stop and wait for instructions. Comment on it summarizing the change before pushing.
 - After submitting a PR, wait for Greptile's review and fix each reasonable comment on the PR branch.

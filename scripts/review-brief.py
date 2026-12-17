@@ -74,7 +74,7 @@ AVOID = [
     (r"\bmigrat\w+\b", "drop-in upgrade, no rewrite"),
     (r"\bstakeholders?\b|\bthe business\b|\busers?\b", "your team, your rules, your auditor"),
     (r"\bhuman[- ]in[- ]the[- ]loop\b", "a person, human approval, human task"),
-    (r"\bDecision Control( Tower)?\b", "Aletyx Platform (outside the legacy dc/ section)"),
+    (r"\bDecision Control( Tower)?\b", "Aletyx Platform (outside the legacy Decision Control section)"),
     (r"\bAletyx (build|Enterprise Build) of jBPM\b", "there is no Aletyx build of jBPM"),
     (r"\benterprises worldwide\b|\bworld[- ]class\b|\bcutting[- ]edge\b|\bseamless\w*\b|\bpowerful\b|\brobust\b|\bleverag\w+\b|\bunlock\w*\b|\brevolution\w+\b|\bgame[- ]chang\w+\b", "hype word: the site voice has none"),
     (r"!(?!\[)(?=\s|$)", "exclamation mark"),
@@ -135,14 +135,19 @@ TIERS = {
     "legacy": {"model": "", "effort": "medium", "max_pages": 7, "max_words": 7000},
 }
 ECONOMY = {"ui": {"effort": "medium"}, "eb": {"model": "sonnet", "max_pages": 6, "max_words": 5500}, "legacy": {"model": "sonnet", "max_pages": 8, "max_words": 9000}}
-HIGH_EFFORT = ("", "playground/04-tutorials")  # sections whose batches get high effort even with --economy
+HIGH_EFFORT = ("", "20-playground/04-tutorials")  # sections whose batches get high effort even with --economy
 LINT_SHOWN = 14  # hits listed per check in a brief; the rest are counted
 
 
-def tier_of(slug):
-    if slug == "dc/index" or slug.startswith(("dc/", "quarantine/")):
+def nav_of(row):
+    """The page's Nav path (its place in the sidebar). Addresses carry no product, so sections are read off this."""
+    return row.get("nav") or row["slug"]
+
+
+def tier_of(nav):
+    if nav.startswith(("40-decision-control/", "quarantine/")):
         return "legacy"
-    return "eb" if slug.startswith("enterprise-builds/") else "ui"
+    return "eb" if nav.startswith("30-enterprise-builds/") else "ui"
 
 
 def flat(slug):
@@ -181,9 +186,10 @@ def workflow_args(worklist, resume, tiers):
         if row["stage"] == "verified":
             skipped += 1
             continue
-        # Pages of one section share reviewers (platform/05-faq, enterprise-builds/05-kie-server, dc), so siblings are read together.
-        tier = tier_of(row["slug"])
-        parts = row["slug"].split("/")
+        # Pages of one section share reviewers (10-platform/05-faq, 30-enterprise-builds/05-kie-server,
+        # 40-decision-control), so siblings are read together.
+        tier = tier_of(nav_of(row))
+        parts = nav_of(row).split("/")
         section = parts[0] if tier == "legacy" else "/".join(parts[:2]) if len(parts) > 2 else (parts[0] if len(parts) == 2 else "")
         folders[tier][section].append((position, row))
     batch_dir = os.path.join(REVIEW, "batches")
@@ -264,7 +270,7 @@ def main():
 
     prose = {}
     for row in inventory:
-        mdx = os.path.join(CONTENT, row["slug"] + ".mdx")
+        mdx = os.path.join(CONTENT, nav_of(row) + ".mdx")
         prose[row["slug"]] = prose_of(read(mdx)) if os.path.exists(mdx) else ""
     pairs = similarity({s: t for s, t in prose.items() if len(t) > 400})
     neighbours = defaultdict(list)
@@ -302,7 +308,7 @@ def main():
         w(f"- Description (shown under the title and in search results): {row['description'] or '(empty)'}")
         w(f"- Size: {row.get('words', 0)} words, {row.get('code_blocks', 0)} code blocks, {len(meta.get('images', []))} images, last edited {row['last_edited'][:10]}")
         w(f"- Notion Markdown, the text edits are matched against: `.blume/review/notion/{slug}.md`")
-        w(f"- Rendered Markdown, as the site builds it (doc variables filled in, links rewritten): `.blume/content/notion/{slug}.mdx`")
+        w(f"- Rendered Markdown, as the site builds it (doc variables filled in, links rewritten): `.blume/content/notion/{nav_of(row)}.mdx`")
         previous = last_result(slug)
         if previous:
             w(f"- Last review's result ({previous[1]}): `{previous[0]}`. Its `images` list says what each image shows and whether it was current, its `notes` say how things were checked, and each open item has its `evidence`. Its open items are also in the newest review comment below.")

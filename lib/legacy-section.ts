@@ -1,11 +1,11 @@
 import type { ContentSource } from "blume/sources/types.ts";
 
-// Legacy sections: Published pages that stay reachable by URL but out of view. Each prefix
-// here is a slug folder (e.g. `dc/` for the old Decision Control docs). Their pages get
-// `noindex` (robots meta, dropped from the sitemap) and are excluded from site search. The
-// matching header tab is hidden in theme.css except on the section's own pages, so the
-// sidebar still scopes to the section while you are in it.
-const LEGACY_PREFIXES = ["dc/"];
+// Legacy sections: Published pages that stay reachable but out of view. Each prefix here is a
+// Nav path folder (the old Decision Control docs are the sidebar group `40-decision-control/`),
+// not an address: those pages keep the addresses they had on the Mintlify site. Their pages get
+// `noindex` (robots meta, dropped from the sitemap) and are excluded from site search. Wrap
+// withNavPaths with this one, so entries are named by their Nav path (blume.config.ts).
+const LEGACY_PREFIXES = ["40-decision-control/"];
 
 const isLegacy = (ref: string) => LEGACY_PREFIXES.some((prefix) => ref.startsWith(prefix));
 

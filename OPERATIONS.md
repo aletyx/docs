@@ -78,7 +78,9 @@ The workflow reads `NOTION_TOKEN`, `NOTION_DB_ID` and `NOTION_VARS_DB_ID` from r
 
 ## Old addresses
 
-Every address of the Mintlify site changed with the move to Blume. `redirects` in `blume.config.ts` sends each old address to its new page, and `scripts/launch-urls.txt` lists the addresses that must keep working: the 246 URLs of the Mintlify sitemap and 83 more that Search Console, backlinks or Mintlify's own redirects know.
+A page that existed on the Mintlify site is served at the address it had there: its Slug in Notion is the path of its Canonical URL, so the address answers 200 directly, and so does its Markdown twin (`/docs/<slug>.md`). Where a page sits in the sidebar is a separate column, Nav path (`lib/nav-paths.ts`), so moving a page in the sidebar changes no address.
+
+`redirects` in `blume.config.ts` covers the addresses that are not a page's own: Mintlify addresses that were aliases or whose page was merged, renamed or retired, and the addresses the Blume site served from its launch until 2026-12-17, when pages sat under product folders (`/docs/platform/...`, `/docs/playground/...`, `/docs/enterprise-builds/...`, `/docs/dc/...`). `scripts/launch-urls.txt` lists the 555 addresses that must keep working: the 246 URLs of the Mintlify sitemap, 83 more that Search Console, backlinks or Mintlify's own redirects know, and the 226 product-folder addresses.
 
 `scripts/launch-check.py` fails (exit 1) if any of them ends in a 404, a redirect to a missing page, or a chain of redirects:
 
@@ -97,7 +99,7 @@ scripts/launch-check.py https://aletyx.ai   # the deployed site
 - `https://aletyx.ai/docs` loads with styles (CSS comes from `/docs/_astro/`).
 - `https://aletyx.ai/docs/llms.txt` and `https://aletyx.ai/docs/sitemap.xml` return 200.
 - `https://aletyx.ai/docs/quickstart` returns 200 directly, with no redirect to `/docs/quickstart/`.
-- `scripts/launch-check.py https://aletyx.ai` passes: every old address reaches a page, for example `https://aletyx.ai/docs/drools/engine` returns 301 to `/docs/enterprise-builds/03-drools/rule-engine`.
+- `scripts/launch-check.py https://aletyx.ai` passes: every old address reaches a page. For example `https://aletyx.ai/docs/drools/engine` and `https://aletyx.ai/docs/drools/engine.md` return 200 directly, and `https://aletyx.ai/docs/enterprise-builds/03-drools/rule-engine` returns 301 to `/docs/drools/engine`.
 - An unknown path such as `https://aletyx.ai/docs/does-not-exist` returns 404 with the docs 404 page.
 
 After the switch from Mintlify, resubmit `https://aletyx.ai/docs/sitemap.xml` in Google Search Console, and watch its Page indexing report for new 404s for four weeks.

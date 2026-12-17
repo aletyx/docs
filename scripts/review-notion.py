@@ -102,6 +102,7 @@ PROPS = {
     "Name": "title",
     "Description": "rich_text",
     "Slug": "rich_text",
+    "Nav path": "rich_text",
     "Review reason": "rich_text",
     "Flag": "select",
     "Status": "select",
@@ -835,9 +836,14 @@ def flag_callout(open_items):
     return f'<callout icon="🚩" color="red_bg">\n\t{body}\n</callout>'
 
 
-def callout_change(slug, status, text, new_flag, open_items):
+def nav_of(meta):
+    """A page's Nav path (its place in the sidebar), from its dump. Addresses carry no product, so sections are read off this."""
+    return meta.get("Nav path") or meta.get("slug") or ""
+
+
+def callout_change(nav, status, text, new_flag, open_items):
     """(edit, insert_top) that keep the top 🚩 callout in step with the flag. Published, legacy and quarantined pages are left alone."""
-    if status == "Published" or slug.startswith(("dc/", "quarantine/")) or slug == "dc/index":
+    if status == "Published" or nav.startswith(("40-decision-control/", "quarantine/")):
         return None, None
     existing = TOP_FLAG.match(text)
     if existing and "Quarantined" in existing.group(0):
@@ -907,7 +913,7 @@ def cmd_compose(args):
             change = {"slug": slug, "page_id": meta["page_id"]}
             # Enterprise Builds and legacy pages are read by a cheaper model: its edits that change what a page
             # says (correctness, ui, structure) are applied only once a second reviewer has confirmed them.
-            second_look = slug.startswith(("enterprise-builds/", "dc/", "quarantine/")) and result.get("stage") != "verified"
+            second_look = nav_of(meta).startswith(("30-enterprise-builds/", "40-decision-control/", "quarantine/")) and result.get("stage") != "verified"
             held = [e for e in result.get("edits") or [] if second_look and e.get("category") in ("correctness", "ui", "structure")]
             if held:
                 result = dict(result, edits=[e for e in result["edits"] if e not in held])
@@ -920,7 +926,7 @@ def cmd_compose(args):
                 unverified.append(f"{slug} ({len(held)})")
             edits = [{k: e[k] for k in ("old_str", "new_str", "replace_all", "category", "why") if k in e} for e in result.get("edits") or []]
             after_edits = simulate(text, result)[0]
-            callout_edit, callout_top = callout_change(slug, meta.get("Status", ""), after_edits, new_flag, result.get("open_items") or [])
+            callout_edit, callout_top = callout_change(nav_of(meta), meta.get("Status", ""), after_edits, new_flag, result.get("open_items") or [])
             if callout_edit:
                 edits.append(callout_edit)
             if edits:
@@ -1057,8 +1063,9 @@ def cmd_quarantine(args):
         "page_id": meta["page_id"],
         "edits": [],
         "insert_top": f'<callout icon="🚩" color="red_bg">\n\t{body}\n</callout>',
-        "props": {"Section": "Quarantine", "Status": "Draft", "Flag": "⚑ Red", "Slug": "quarantine/" + slug, "Review #": None},
-        "comment": f"{date}: moved to Quarantine (full site review). {headline.rstrip('.')}. Why: {why.rstrip('.')}. What would bring it back: {back.rstrip('.')}. Was {meta.get('Status')}, Section {meta.get('Section')}, slug {slug}"
+        # Both the address and the place in the sidebar move under quarantine/ (lib/dev-only-sections.ts reads the Nav path).
+        "props": {"Section": "Quarantine", "Status": "Draft", "Flag": "⚑ Red", "Slug": "quarantine/" + slug, "Nav path": "quarantine/" + nav_of(meta), "Review #": None},
+        "comment": f"{date}: moved to Quarantine (full site review). {headline.rstrip('.')}. Why: {why.rstrip('.')}. What would bring it back: {back.rstrip('.')}. Was {meta.get('Status')}, Section {meta.get('Section')}, slug {slug}, Nav path {nav_of(meta)}"
         + (f"; /docs/{old_path} now redirects to /docs/{re.sub(r'(^|/)index$', '', redirect.strip('/'))}." if published else "."),
     }
     existing = TOP_FLAG.match(text)
