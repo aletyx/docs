@@ -1,6 +1,6 @@
 {
   "name": "Aletyx docs (Blume)",
-  // Blume needs Node >= 22.12; CI builds on Node 22 too.
+  // Blume needs Node >= 22.19; CI builds on Node 22 too.
   "image": "mcr.microsoft.com/devcontainers/javascript-node:22",
   // Blume reads its content from Notion. Add these as Codespaces secrets with access to this repo
   // (github.com/settings/codespaces); the create page also prompts for them.
