@@ -380,7 +380,7 @@ export default defineConfig({
     { from: "/guides/getting-started/getting-started-start-aletyx", to: "/quickstart" },
     { from: "/guides/tutorials/dmn/dmn-accelerators", to: "/playground/05-decision-modeling" },
     { from: "/guides/tutorials/dmn/dmn-basic-deployment", to: "/playground/05-decision-modeling" },
-    { from: "/legal/cookie-policy", to: "https://aletyx.ai/cookies" },
+    { from: "/legal/cookie-policy", to: "https://aletyx.ai/cookies/" },
     { from: "/quickstart/developers", to: "/quickstart" },
     // Same audit: these were temporary (302) while the page that replaces the old one was a Draft. Every one of those
     // pages was published or retired by 2026-12-11, so they are all 301s now. To add a new temporary one, point it at
