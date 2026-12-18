@@ -1,0 +1,43 @@
+---
+// A link to a section (/docs/page#heading) used to land far above its heading: images from Notion
+// have no width or height, so the page keeps growing after the browser has jumped to the hash.
+// This puts the heading back in place each time an image finishes loading, until the reader
+// scrolls, clicks or types, or 15 seconds pass. It renders nothing.
+---
+
+<script is:inline>
+  (() => {
+    if (window.__anchorScroll) return;
+    window.__anchorScroll = true;
+    const interactions = ["wheel", "touchstart", "keydown", "mousedown"];
+    let stop = () => {};
+    const start = () => {
+      stop();
+      const id = decodeURIComponent(location.hash.slice(1));
+      const target = id && document.getElementById(id);
+      if (!target) return;
+      const align = () => target.scrollIntoView({ behavior: "instant", block: "start" });
+      const onLoad = (event) => {
+        if (event.target instanceof HTMLImageElement) align();
+      };
+      const end = () => {
+        clearTimeout(timer);
+        document.removeEventListener("load", onLoad, true);
+        for (const name of interactions) removeEventListener(name, end);
+        removeEventListener("load", align);
+        stop = () => {};
+      };
+      const timer = setTimeout(end, 15000);
+      stop = end;
+      // Image load events don't bubble, so listen in the capture phase.
+      document.addEventListener("load", onLoad, true);
+      addEventListener("load", align);
+      for (const name of interactions) addEventListener(name, end, { passive: true });
+      if ([...document.images].some((image) => !image.complete)) align();
+    };
+    document.addEventListener("astro:page-load", start);
+    addEventListener("hashchange", start);
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+    else start();
+  })();
+</script>

@@ -1,0 +1,14 @@
+/* Blume theme overrides (the last layer in the cascade). */
+
+/* Scale all rem-based sizes up from the 16px default to 18px. */
+html {
+  font-size: 112.5%;
+}
+
+/* Tab bars (header and mobile drawer, the navs labelled "Sections"): hidden. The site has one sidebar and no
+ * product tabs (2026-12-17). The only tabs left exist in `blume dev`, where blume.config.ts adds them to scope
+ * the sidebar to the Quarantine section: it is served at /docs/quarantine and /docs/quarantine/<slug>, and not
+ * advertised. The sidebar and page links are left alone. */
+nav[aria-label="Sections"] {
+  display: none;
+}

@@ -1,0 +1,69 @@
+# aletyx-docs — production worker for the Blume-built docs (#2152, Phase 5).
+#
+# Replaces aletyx-docs-mintlify-proxy (aletyx-platform/cloudflare/workers/
+# docs-mintlify-proxy): same hostnames, same 301 policy, but aletyx.ai/docs is
+# served from ./dist instead of being proxied to Mintlify. Own config, same
+# shape as ../docs-stage.
+#
+# The hostnames declared below are the ones moved from the proxy by hand at
+# the cutover of 2026-12-16 (aletyx-internal-issues#2152): five zone routes
+# and one custom domain. They are listed so that this file matches what is
+# live; a deploy is expected to find them already attached to this worker
+# and to change nothing (the API check after each deploy confirms it).
+# deploy-prod.yml refuses any other pattern, zone or custom domain.
+name = "aletyx-docs"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# The workers.dev address served the pre-cutover validation only (with
+# noindex, see worker.js). It is switched off in the dashboard before the
+# first deploy with this file; false here keeps wrangler from switching it on
+# again. The hostnames below are the only way in.
+workers_dev = false
+preview_urls = false
+
+# Canonical host: the docs themselves.
+[[routes]]
+pattern = "aletyx.ai/docs*"
+zone_name = "aletyx.ai"
+
+# Alternate hosts: worker.js answers 301 to https://aletyx.ai/docs/...
+[[routes]]
+pattern = "docs.aletyx.ai"
+zone_name = "aletyx.ai"
+
+[[routes]]
+pattern = "docs.aletyx.ai/*"
+zone_name = "aletyx.ai"
+
+[[routes]]
+pattern = "aletyx.com/docs*"
+zone_name = "aletyx.com"
+
+[[routes]]
+pattern = "docs.aletyx.com/*"
+zone_name = "aletyx.com"
+
+# docs.aletyx.com is attached as a custom domain since the cutover (Cloudflare
+# owns its DNS record and certificate). The route above covers the same host
+# and stays because it is live too.
+[[routes]]
+pattern = "docs.aletyx.com"
+custom_domain = true
+
+[observability.logs]
+enabled = true
+
+# scripts/build-site.sh writes the site to <repo>/dist with /docs as the
+# deployment base (blume.config.ts). base_path keeps dist/ at its root and
+# serves it from /docs/ (Wrangler >= 4.148.0). _headers, _redirects and
+# 404.html emitted by Blume are read from dist/ by the assets layer.
+[assets]
+directory = "../../../dist"
+binding = "ASSETS"
+base_path = "/docs"
+not_found_handling = "404-page"
+# Same as stage since aletyx/docs@324a087: /docs/x is served from x/index.html
+# and /docs/x/ redirects to /docs/x (OPERATIONS.md, "Output").
+html_handling = "drop-trailing-slash"
+run_worker_first = true

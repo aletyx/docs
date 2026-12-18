@@ -54,6 +54,8 @@ jobs:
           NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
           NOTION_DB_ID: ${{ secrets.NOTION_DB_ID }}
           NOTION_VARS_DB_ID: ${{ secrets.NOTION_VARS_DB_ID }}
+          # No Google tracking on stage (lib/analytics.ts): stage visits stay out of the reports.
+          GOOGLE_TAG_ID: ""
           PREVIEW: ${{ inputs.preview }}
         run: |
           if [ "$PREVIEW" = "true" ]; then
@@ -81,10 +83,13 @@ jobs:
           python3 - "$STAGE_CONFIG" "$STAGE_WORKER" stage <<'EOF'
           import sys, tomllib
           cfg_path, expected_name, mode = sys.argv[1:4]
+          # Production hostnames of the docs as moved by hand at the cutover of
+          # 2026-12-16: five zone routes and one custom domain. Nothing else passes.
           ALLOWED_PATTERNS = {
               "aletyx.ai/docs*", "docs.aletyx.ai", "docs.aletyx.ai/*",
               "docs.aletyx.com", "docs.aletyx.com/*", "aletyx.com/docs*",
           }
+          ALLOWED_CUSTOM_DOMAINS = {"docs.aletyx.com"}
           ALLOWED_ZONES = {"aletyx.ai", "aletyx.com"}
           with open(cfg_path, "rb") as fh:
               cfg = tomllib.load(fh)
@@ -110,14 +115,15 @@ jobs:
               if isinstance(item, str):
                   patterns.append(item)
               elif isinstance(item, dict):
-                  patterns.append(str(item.get("pattern", "<route without pattern>")))
-                  if item.get("custom_domain"):
-                      errors.append(f"route {item.get('pattern')!r} is a custom domain; only zone routes are allowed")
+                  pattern = str(item.get("pattern", "<route without pattern>"))
+                  patterns.append(pattern)
+                  if item.get("custom_domain") and (mode != "prod" or pattern not in ALLOWED_CUSTOM_DOMAINS):
+                      errors.append(f"route {pattern!r} is a custom domain; only {sorted(ALLOWED_CUSTOM_DOMAINS)} may be one, and only in production")
                   zone = item.get("zone_name")
                   if zone is not None and zone not in ALLOWED_ZONES:
-                      errors.append(f"route {item.get('pattern')!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
+                      errors.append(f"route {pattern!r} names zone {zone!r}, expected one of {sorted(ALLOWED_ZONES)}")
                   if "zone_id" in item:
-                      errors.append(f"route {item.get('pattern')!r} uses zone_id; use zone_name so the zone is readable here")
+                      errors.append(f"route {pattern!r} uses zone_id; use zone_name so the zone is readable here")
               else:
                   errors.append(f"unreadable route entry: {item!r}")
           if mode == "stage":
@@ -128,7 +134,9 @@ jobs:
           elif mode == "prod":
               for p in patterns:
                   if p not in ALLOWED_PATTERNS:
-                      errors.append(f"route pattern {p!r} is not one of the six production docs routes")
+                      errors.append(f"route pattern {p!r} is not one of the production docs hostnames")
+              if cfg.get("workers_dev") is not False:
+                  errors.append("production must set workers_dev = false; the workers.dev address was for the pre-cutover validation only")
           else:
               errors.append(f"unknown mode {mode!r}")
           for e in errors:
