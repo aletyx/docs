@@ -72,7 +72,9 @@ The host must:
 
 ## CI
 
-`.github/workflows/build-docs.yml` builds the site on demand (Actions, **Build docs**, **Run workflow**) and uploads `dist/` as the `blume-docs-site` artifact. Ticking **preview** includes Draft pages and names the artifact `blume-docs-site-preview`; never deploy that one.
+`.github/workflows/build-docs.yml` builds the site on demand (Actions, **Build docs**, **Run workflow**) and checks the old addresses. Ticking **preview** includes Draft pages.
+
+The workflow keeps no artifact while this repository is public: anyone signed in to GitHub could download it, Draft pages included. In a private repository it uploads `dist/` as the `blume-docs-site` artifact (`blume-docs-site-preview` for a preview build; never deploy that one).
 
 The workflow reads `NOTION_TOKEN`, `NOTION_DB_ID` and `NOTION_VARS_DB_ID` from repository secrets.
 
